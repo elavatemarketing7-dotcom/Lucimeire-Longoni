@@ -1,0 +1,59 @@
+@import url('https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Playfair Display", ui-serif, Georgia, serif;
+  --font-signature: "Great Vibes", cursive;
+  
+  --color-gold-50: #faf7ee;
+  --color-gold-100: #f2e7cd;
+  --color-gold-200: #e5ce9c;
+  --color-gold-300: #d7b46e;
+  --color-gold-400: #c99b4b;
+  --color-gold-500: #c5a059;
+  --color-gold-600: #a27e3b;
+  --color-gold-700: #7f602a;
+  --color-gold-800: #5d441d;
+  --color-gold-900: #422f13;
+  --color-gold-950: #251907;
+}
+
+@layer utilities {
+  /* Elegant slow animation marquee */
+  @keyframes marquee {
+    0% { transform: translateX(0%); }
+    100% { transform: translateX(-50%); }
+  }
+  
+  .animate-marquee {
+    display: flex;
+    width: max-content;
+    animation: marquee 30s linear infinite;
+  }
+
+  .font-signature {
+    font-family: 'Great Vibes', cursive;
+  }
+}
+
+/* Custom scrollbar and premium look and feel */
+html {
+  scroll-behavior: smooth;
+  background-color: #050505;
+  color: #f3f4f6;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0d0d0d;
+}
+::-webkit-scrollbar-thumb {
+  background: #c5a059;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a27e3b;
+}
