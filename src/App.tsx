@@ -36,6 +36,89 @@ import {
   Question
 } from "./types";
 
+// Reusable Auto-Scrolling Infinite Carousel Component
+interface AutoScrollContainerProps {
+  children: React.ReactNode[];
+  speed?: number; // Pixels per frame (0.5 to 1.5 is standard)
+  gapClass?: string;
+}
+
+function AutoScrollContainer({ children, speed = 0.6, gapClass = "gap-4 md:gap-6" }: AutoScrollContainerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isHovered, setIsHovered] = useState(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || children.length === 0) return;
+
+    let animationId: number;
+    let currentScroll = container.scrollLeft;
+
+    const step = () => {
+      if (!container) return;
+
+      if (!isHovered) {
+        currentScroll += speed;
+        
+        // Since content is duplicated, the half point of scrollWidth is exactly the original set's width
+        const halfWidth = container.scrollWidth / 2;
+        if (currentScroll >= halfWidth) {
+          currentScroll -= halfWidth;
+        }
+        container.scrollLeft = currentScroll;
+      } else {
+        currentScroll = container.scrollLeft;
+      }
+
+      animationId = requestAnimationFrame(step);
+    };
+
+    animationId = requestAnimationFrame(step);
+
+    const handleScroll = () => {
+      if (container) {
+        currentScroll = container.scrollLeft;
+      }
+    };
+    container.addEventListener("scroll", handleScroll);
+
+    return () => {
+      cancelAnimationFrame(animationId);
+      container?.removeEventListener("scroll", handleScroll);
+    };
+  }, [isHovered, speed, children.length]);
+
+  const duplicatedChildren = [...children, ...children];
+
+  return (
+    <div className="relative w-full overflow-hidden my-4 py-2">
+      {/* Premium dark fade gradients on both edges */}
+      <div className="absolute left-0 top-0 bottom-0 w-16 bg-gradient-to-r from-[#050505] to-transparent z-10 pointer-events-none"></div>
+      <div className="absolute right-0 top-0 bottom-0 w-16 bg-gradient-to-l from-[#050505] to-transparent z-10 pointer-events-none"></div>
+
+      <div
+        ref={containerRef}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onTouchStart={() => setIsHovered(true)}
+        onTouchEnd={() => setIsHovered(false)}
+        className={`flex overflow-x-auto py-3 px-16 select-none scrollbar-none snap-none [&::-webkit-scrollbar]:hidden ${gapClass}`}
+        style={{
+          scrollbarWidth: "none",
+          msOverflowStyle: "none",
+          WebkitOverflowScrolling: "touch",
+        }}
+      >
+        {duplicatedChildren.map((child, idx) => (
+          <div key={idx} className="shrink-0 transform transition-transform duration-300">
+            {child}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   // Navigation Menu Active Section State
   const [activeSection, setActiveSection] = useState("home");
@@ -44,6 +127,7 @@ export default function App() {
   const [isQuizOpen, setIsQuizOpen] = useState(true);
   const [quizStep, setQuizStep] = useState<"welcome" | "questions" | "analyzing" | "result">("welcome");
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [isQuizTransitioning, setIsQuizTransitioning] = useState(false);
   const [answers, setAnswers] = useState<{ [key: number]: string }>({});
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisMessage, setAnalysisMessage] = useState("Analisando suas respostas...");
@@ -52,7 +136,7 @@ export default function App() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   // Video State
-  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(true);
   const [isVideoMuted, setIsVideoMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -172,20 +256,26 @@ export default function App() {
   };
 
   const handleSelectOption = (questionId: number, optionKey: string) => {
+    if (isQuizTransitioning) return;
+    setIsQuizTransitioning(true);
+
     setAnswers(prev => ({ ...prev, [questionId]: optionKey }));
     
     if (currentQuestionIndex < QUIZ_QUESTIONS.length - 1) {
       setTimeout(() => {
         setCurrentQuestionIndex(prev => prev + 1);
+        setIsQuizTransitioning(false);
       }, 200);
     } else {
       setTimeout(() => {
         setQuizStep("analyzing");
+        setIsQuizTransitioning(false);
       }, 200);
     }
   };
 
   const handlePrevQuestion = () => {
+    if (isQuizTransitioning) return;
     if (currentQuestionIndex > 0) {
       setCurrentQuestionIndex(prev => prev - 1);
     }
@@ -201,15 +291,15 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 overflow-y-auto bg-black/90 backdrop-blur-xl flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 overflow-hidden bg-black/95 backdrop-blur-xl flex flex-col items-center justify-center p-4 md:p-6"
             id="quiz-overlay"
           >
             {/* The name of the hero is always visible on the top of the quiz */}
-            <div className="absolute top-4 left-0 right-0 text-center px-4">
-              <span className="font-serif text-lg tracking-[0.2em] uppercase text-gold-300 font-semibold drop-shadow-md">
+            <div className="text-center px-4 mb-4 shrink-0">
+              <span className="font-serif text-base md:text-lg tracking-[0.2em] uppercase text-gold-300 font-semibold drop-shadow-md">
                 {EXPERT_INFO.name}
               </span>
-              <p className="text-[10px] uppercase tracking-widest text-zinc-500 mt-1">
+              <p className="text-[9px] md:text-[10px] uppercase tracking-widest text-zinc-500 mt-1">
                 Harmonização Facial de Alta Performance
               </p>
             </div>
@@ -219,15 +309,15 @@ export default function App() {
               initial={{ scale: 0.95, y: 15 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 15 }}
-              className="w-full max-w-md bg-gradient-to-b from-[#0D0D0D] to-[#050505] border border-gold-500/20 rounded-2xl shadow-2xl overflow-hidden mt-12 mb-6"
+              className="w-full max-w-md max-h-[85vh] sm:max-h-[82vh] flex flex-col bg-gradient-to-b from-[#0D0D0D] to-[#050505] border border-gold-500/20 rounded-2xl shadow-2xl overflow-hidden"
             >
               
               {/* Top bar with the floating Hero Photo in a gold-accented frame */}
-              <div className="relative p-6 pt-10 border-b border-gold-500/10 bg-[#0D0D0D]/80 flex flex-col items-center">
+              <div className="relative p-4 pt-5 border-b border-gold-500/10 bg-[#0D0D0D]/80 flex flex-col items-center shrink-0">
                 
                 {/* Floating photo of the expert in a beautiful luxury frame */}
-                <div className="relative mb-3">
-                  <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-gold-400 shadow-lg shadow-gold-500/20 relative">
+                <div className="relative mb-1.5">
+                  <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-gold-400 shadow-lg shadow-gold-500/20 relative">
                     <img 
                       src={EXPERT_INFO.photos.primary} 
                       alt={EXPERT_INFO.name} 
@@ -235,36 +325,36 @@ export default function App() {
                       referrerPolicy="no-referrer"
                     />
                   </div>
-                  <div className="absolute -bottom-1 -right-1 bg-green-500 w-4 h-4 rounded-full border-2 border-[#0D0D0D] flex items-center justify-center" title="Doutora Online">
-                    <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>
+                  <div className="absolute -bottom-0.5 -right-0.5 bg-green-500 w-3 h-3 rounded-full border-2 border-[#0D0D0D] flex items-center justify-center" title="Doutora Online">
+                    <span className="w-1 h-1 bg-white rounded-full animate-pulse"></span>
                   </div>
                 </div>
 
                 <div className="text-center">
-                  <p className="text-xs text-gold-400 tracking-wider uppercase font-medium">Avaliação Facial Exclusiva</p>
+                  <p className="text-[10px] text-gold-400 tracking-wider uppercase font-medium">Avaliação Facial Exclusiva</p>
                 </div>
               </div>
 
               {/* QUIZ STEP: WELCOME */}
               {quizStep === "welcome" && (
-                <div className="p-6 text-center space-y-6">
-                  <div className="space-y-3">
-                    <h3 className="font-serif text-xl text-white font-medium leading-relaxed">
+                <div className="p-4 sm:p-5 text-center space-y-4 overflow-y-auto flex-1 scrollbar-none">
+                  <div className="space-y-1.5">
+                    <h3 className="font-serif text-base sm:text-lg md:text-xl text-white font-medium leading-relaxed">
                       Descubra qual tratamento do meu método é perfeito para você.
                     </h3>
-                    <p className="text-xs text-gray-400 leading-relaxed">
+                    <p className="text-[11px] sm:text-xs text-gray-400 leading-relaxed">
                       Em menos de 1 minuto, nosso assistente virtual traçará um pré-diagnóstico personalizado com base nos seus objetivos de rejuvenescimento e naturalidade.
                     </p>
                   </div>
 
-                  <div className="space-y-3 pt-2">
+                  <div className="space-y-2 pt-1">
                     <button
                       onClick={() => setQuizStep("questions")}
                       id="btn-start-quiz"
-                      className="w-full py-4 px-6 bg-gradient-to-r from-gold-600 to-gold-400 hover:from-gold-500 hover:to-gold-300 text-black font-semibold rounded-xl transition duration-300 shadow-lg shadow-gold-500/20 flex items-center justify-center gap-2 text-sm transform active:scale-[0.98]"
+                      className="w-full py-2.5 px-4 bg-gradient-to-r from-gold-600 to-gold-400 hover:from-gold-500 hover:to-gold-300 text-black font-semibold rounded-xl transition duration-300 shadow-lg shadow-gold-500/20 flex items-center justify-center gap-2 text-xs transform active:scale-[0.98]"
                     >
                       <span>Iniciar Minha Avaliação</span>
-                      <ArrowRight size={16} />
+                      <ArrowRight size={14} />
                     </button>
 
                     <button
@@ -272,7 +362,7 @@ export default function App() {
                         setIsQuizOpen(false);
                       }}
                       id="btn-direct-site"
-                      className="w-full py-3 px-6 bg-white/5 hover:bg-white/10 text-gray-300 font-medium rounded-xl transition duration-300 text-xs border border-white/10 transform active:scale-[0.98]"
+                      className="w-full py-2 px-4 bg-white/5 hover:bg-white/10 text-gray-300 font-medium rounded-xl transition duration-300 text-[11px] border border-white/10 transform active:scale-[0.98]"
                     >
                       Pular Avaliação e Ir para o Site
                     </button>
@@ -281,7 +371,7 @@ export default function App() {
                       href={EXPERT_INFO.whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 px-6 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] font-semibold rounded-xl transition duration-300 text-xs flex items-center justify-center gap-2 border border-[#25D366]/20"
+                      className="w-full py-2 px-4 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] font-semibold rounded-xl transition duration-300 text-[11px] flex items-center justify-center gap-2 border border-[#25D366]/20"
                     >
                       <MessageCircle size={14} />
                       <span>Falar Direto no WhatsApp</span>
@@ -291,18 +381,18 @@ export default function App() {
               )}
 
               {/* QUIZ STEP: QUESTIONS */}
-              {quizStep === "questions" && (
-                <div className="p-6 space-y-5">
+              {quizStep === "questions" && QUIZ_QUESTIONS[currentQuestionIndex] && (
+                <div className="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1 scrollbar-none">
                   {/* Progress Indicators */}
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-[10px] text-gray-400 uppercase tracking-widest font-semibold">
+                  <div className="space-y-1">
+                    <div className="flex justify-between items-center text-[8px] sm:text-[9px] text-gray-400 uppercase tracking-widest font-semibold">
                       <div className="flex items-center gap-1">
                         {currentQuestionIndex > 0 && (
                           <button 
                             onClick={handlePrevQuestion}
                             className="p-1 hover:text-gold-400 transition"
                           >
-                            <ChevronLeft size={14} />
+                            <ChevronLeft size={12} />
                           </button>
                         )}
                         <span>Pergunta {currentQuestionIndex + 1} de {QUIZ_QUESTIONS.length}</span>
@@ -310,7 +400,7 @@ export default function App() {
                       <span className="text-gold-400">{Math.round(((currentQuestionIndex + 1) / QUIZ_QUESTIONS.length) * 100)}%</span>
                     </div>
                     {/* Golden Progress Bar */}
-                    <div className="h-1 bg-white/5 rounded-full overflow-hidden">
+                    <div className="h-0.5 bg-white/5 rounded-full overflow-hidden">
                       <div 
                         className="h-full bg-gradient-to-r from-gold-600 to-gold-400 transition-all duration-300"
                         style={{ width: `${((currentQuestionIndex + 1) / QUIZ_QUESTIONS.length) * 100}%` }}
@@ -319,121 +409,105 @@ export default function App() {
                   </div>
 
                   {/* Question Title */}
-                  <h4 className="font-serif text-base text-white leading-relaxed font-medium min-h-[50px]">
+                  <h4 className="font-serif text-xs sm:text-sm text-white leading-relaxed font-medium min-h-[36px] flex items-center">
                     {QUIZ_QUESTIONS[currentQuestionIndex].text}
                   </h4>
 
                   {/* Options List */}
-                  <div className="space-y-3 pt-1">
+                  <div className="space-y-1.5">
                     {QUIZ_QUESTIONS[currentQuestionIndex].options.map((option) => (
                       <button
                         key={option.key}
                         onClick={() => handleSelectOption(QUIZ_QUESTIONS[currentQuestionIndex].id, option.key)}
-                        className={`w-full text-left p-4 rounded-xl border transition-all duration-200 flex items-center gap-3 group transform active:scale-[0.99] ${
+                        className={`w-full text-left py-2.5 px-3 rounded-lg border transition-all duration-200 flex items-center gap-2.5 group transform active:scale-[0.99] ${
                           answers[QUIZ_QUESTIONS[currentQuestionIndex].id] === option.key
                             ? "border-gold-400 bg-gold-500/10 text-white shadow-lg shadow-gold-500/5"
                             : "border-white/10 bg-white/[0.02] hover:border-gold-500/30 hover:bg-white/[0.04] text-gray-300"
                         }`}
                       >
-                        <span className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
+                        <span className={`w-4.5 h-4.5 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 transition-colors ${
                           answers[QUIZ_QUESTIONS[currentQuestionIndex].id] === option.key
                             ? "bg-gold-400 text-black"
                             : "bg-white/5 text-gray-400 group-hover:bg-gold-500/20 group-hover:text-gold-300"
                         }`}>
                           {option.key}
                         </span>
-                        <span className="text-xs leading-relaxed font-medium">{option.text}</span>
+                        <span className="text-[11px] sm:text-xs leading-normal font-medium">{option.text}</span>
                       </button>
                     ))}
                   </div>
 
                   {/* Option to skip and enter the site */}
-                  <div className="pt-2 flex justify-center">
-                    <button
-                      onClick={() => setIsQuizOpen(false)}
-                      className="text-[10px] uppercase tracking-widest text-gray-500 hover:text-gold-400 transition"
-                    >
-                      Pular quiz e visitar site completo
-                    </button>
+                  <div className="pt-0.5 flex justify-center">
+                     <button
+                       onClick={() => setIsQuizOpen(false)}
+                       className="text-[8px] uppercase tracking-widest text-gray-500 hover:text-gold-400 transition"
+                     >
+                       Pular quiz e visitar site completo
+                     </button>
                   </div>
                 </div>
               )}
 
               {/* QUIZ STEP: ANALYZING LOADING BAR */}
               {quizStep === "analyzing" && (
-                <div className="p-8 text-center space-y-6">
-                  <div className="py-6 flex flex-col items-center justify-center">
+                <div className="p-4 sm:p-5 text-center space-y-4 overflow-y-auto flex-1 scrollbar-none">
+                  <div className="py-2 flex flex-col items-center justify-center">
                     {/* Interactive pulse circular animation */}
-                    <div className="relative w-20 h-20 mb-6">
+                    <div className="relative w-14 h-14 mb-3">
                       <div className="absolute inset-0 rounded-full border-2 border-gold-400/20 animate-ping"></div>
-                      <div className="absolute inset-2 rounded-full border border-gold-400/40 animate-pulse"></div>
-                      <div className="absolute inset-4 rounded-full bg-gradient-to-tr from-gold-600 to-gold-400 flex items-center justify-center shadow-lg shadow-gold-500/20">
-                        <Sparkles size={24} className="text-black animate-spin-slow" />
+                      <div className="absolute inset-1.5 rounded-full border border-gold-400/40 animate-pulse"></div>
+                      <div className="absolute inset-3 rounded-full bg-gradient-to-tr from-gold-600 to-gold-400 flex items-center justify-center shadow-lg shadow-gold-500/20">
+                        <Sparkles size={18} className="text-black animate-spin-slow" />
                       </div>
                     </div>
 
-                    <h4 className="font-serif text-lg text-white font-medium">
+                    <h4 className="font-serif text-sm sm:text-base text-white font-medium">
                       {analysisMessage}
                     </h4>
-                    <p className="text-xs text-gray-400 mt-2">
+                    <p className="text-[10px] text-gray-400 mt-1">
                       Aguarde enquanto desenhamos sua rota estética...
                     </p>
                   </div>
 
                   {/* Analyzing progress bar */}
-                  <div className="space-y-2">
-                    <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                  <div className="space-y-1">
+                    <div className="h-0.5 bg-white/5 rounded-full overflow-hidden">
                       <div 
                         className="h-full bg-gradient-to-r from-gold-600 to-gold-400 transition-all duration-100"
                         style={{ width: `${analysisProgress}%` }}
                       ></div>
                     </div>
-                    <span className="text-xs text-gold-400 font-mono font-semibold">{analysisProgress}%</span>
+                    <span className="text-[10px] text-gold-400 font-mono font-semibold">{analysisProgress}%</span>
                   </div>
                 </div>
               )}
 
               {/* QUIZ STEP: RESULT (Highly persuasive, compacted for mobile) */}
               {quizStep === "result" && (
-                <div className="p-5 text-center space-y-4">
+                <div className="p-4 sm:p-5 text-center space-y-3 overflow-y-auto flex-1 scrollbar-none">
                   {/* Result Header Badge */}
-                  <div className="inline-flex items-center gap-1.5 py-1 px-3 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-emerald-400 text-[10px] uppercase tracking-widest font-bold">
-                    <CheckCircle2 size={12} />
+                  <div className="inline-flex items-center gap-1.5 py-0.5 px-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-emerald-400 text-[8px] sm:text-[9px] uppercase tracking-widest font-bold shrink-0">
+                    <CheckCircle2 size={10} />
                     <span>Perfil Compatível. Você é a Paciente ideal.</span>
                   </div>
 
                   {/* Result statement */}
-                  <div className="space-y-2">
-                    <p className="text-xs text-gray-300 leading-relaxed font-medium">
+                  <div className="space-y-0.5 shrink-0">
+                    <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed font-medium">
                       "Com base nas suas respostas, o Método da <span className="text-gold-300 font-semibold">{EXPERT_INFO.name}</span> consegue entregar exatamente a naturalidade e segurança que você procura."
-                    </p>
-                  </div>
-
-                  {/* Elegant expert photo in chest-up framing with a premium gradient shadow background */}
-                  <div className="relative rounded-xl overflow-hidden aspect-[4/3] bg-gradient-to-t from-black to-slate-950 border border-gold-500/20 shadow-inner">
-                    <img 
-                      src={EXPERT_INFO.photos.primary} 
-                      alt={EXPERT_INFO.name} 
-                      className="absolute inset-0 w-full h-full object-cover object-top filter contrast-[1.05]"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black via-black/10 to-transparent"></div>
-                    <div className="absolute bottom-3 left-0 right-0 text-center">
-                      <span className="text-[10px] uppercase tracking-widest text-gold-200 bg-black/60 px-3 py-1 rounded-full border border-gold-500/20">
-                        {EXPERT_INFO.title}
-                      </span>
-                    </div>
+                     </p>
                   </div>
 
                   {/* Persuasive three buttons in same design format */}
-                  <div className="space-y-2 pt-2">
+                  <div className="space-y-1.5 pt-1 shrink-0">
                     <a
                       href={getWhatsAppQuizLink(false)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 px-4 bg-[#25D366] hover:bg-[#20ba56] text-black font-bold rounded-xl transition duration-300 flex items-center justify-center gap-2 text-xs shadow-lg shadow-[#25D366]/20 transform active:scale-[0.98]"
+                      className="w-full py-2 px-3 bg-[#25D366] hover:bg-[#20ba56] text-black font-bold rounded-xl transition duration-300 flex items-center justify-center gap-1.5 text-[10px] shadow-lg shadow-[#25D366]/20 transform active:scale-[0.98]"
                     >
-                      <MessageCircle size={15} />
+                      <MessageCircle size={13} />
                       <span>1 - ENVIAR MINHA AVALIAÇÃO À DRA</span>
                     </a>
 
@@ -441,9 +515,9 @@ export default function App() {
                       href={getWhatsAppQuizLink(true)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 px-4 bg-gradient-to-r from-gold-600 to-gold-400 hover:from-gold-500 hover:to-gold-300 text-black font-bold rounded-xl transition duration-300 flex items-center justify-center gap-2 text-xs shadow-lg shadow-gold-500/20 transform active:scale-[0.98]"
+                      className="w-full py-2 px-3 bg-gradient-to-r from-gold-600 to-gold-400 hover:from-gold-500 hover:to-gold-300 text-black font-bold rounded-xl transition duration-300 flex items-center justify-center gap-1.5 text-[10px] shadow-lg shadow-gold-500/20 transform active:scale-[0.98]"
                     >
-                      <Sparkles size={14} />
+                      <Sparkles size={12} />
                       <span>2 - CHAMAR NO WHATSAPP SEM COMPROMISSO</span>
                     </a>
 
@@ -451,7 +525,7 @@ export default function App() {
                       onClick={() => {
                         setIsQuizOpen(false);
                       }}
-                      className="w-full py-2.5 px-4 bg-white/5 hover:bg-white/10 text-gray-300 font-semibold rounded-xl transition duration-300 text-xs border border-white/10 transform active:scale-[0.98]"
+                      className="w-full py-1.5 px-3 bg-white/5 hover:bg-white/10 text-gray-300 font-semibold rounded-xl transition duration-300 text-[9px] border border-white/10 transform active:scale-[0.98]"
                     >
                       3 - NÃO ENVIAR E CONTINUAR NO SITE
                     </button>
@@ -670,6 +744,7 @@ export default function App() {
                   ref={videoRef}
                   src={EXPERT_INFO.videoUrl}
                   poster={EXPERT_INFO.photos.secondary} // Poster / Thumbnail image
+                  autoPlay
                   loop
                   playsInline
                   muted={isVideoMuted}
@@ -677,43 +752,32 @@ export default function App() {
                   referrerPolicy="no-referrer"
                 />
 
-                {/* Dark Overlay when not playing */}
-                {!isVideoPlaying && (
-                  <div className="absolute inset-0 bg-black/55 flex flex-col items-center justify-center transition-opacity group-hover:bg-black/45">
-                    <button 
-                      onClick={togglePlayVideo}
-                      className="w-16 h-16 rounded-full bg-gradient-to-tr from-gold-600 to-gold-400 hover:from-gold-500 hover:to-gold-300 text-black flex items-center justify-center shadow-xl shadow-gold-500/20 transform hover:scale-105 active:scale-95 transition duration-300"
-                    >
-                      <Play size={26} className="fill-black ml-1" />
-                    </button>
-                    <span className="text-[10px] uppercase tracking-widest text-gold-200 mt-3 font-semibold">
-                      Assistir Procedimento
-                    </span>
-                  </div>
-                )}
-
-                {/* Floating controls overlay */}
-                <div className="absolute bottom-3 right-3 left-3 flex justify-between items-center opacity-0 group-hover:opacity-100 transition-opacity z-20">
-                  <button 
-                    onClick={togglePlayVideo}
-                    className="p-2 bg-black/70 hover:bg-black/90 rounded-full border border-white/10 text-white transition"
-                  >
-                    {isVideoPlaying ? <Pause size={14} /> : <Play size={14} />}
-                  </button>
-                  
+                {/* Floating controls overlay - Only Mute/Unmute Control */}
+                <div className="absolute bottom-3 right-3 z-20">
                   <button 
                     onClick={toggleMuteVideo}
-                    className="p-2 bg-black/70 hover:bg-black/90 rounded-full border border-white/10 text-white transition"
+                    className="py-2 px-3.5 bg-black/75 hover:bg-black/90 text-gold-300 hover:text-gold-200 rounded-full border border-gold-500/20 transition shadow-lg flex items-center gap-1.5 text-xs font-semibold backdrop-blur-sm"
+                    title={isVideoMuted ? "Ativar som" : "Desativar som"}
                   >
-                    {isVideoMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                    {isVideoMuted ? (
+                      <>
+                        <VolumeX size={14} className="animate-pulse" />
+                        <span>Ativar Som</span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 size={14} />
+                        <span>Mudo</span>
+                      </>
+                    )}
                   </button>
                 </div>
 
                 {/* Mute indicator label */}
-                {isVideoPlaying && isVideoMuted && (
-                  <div className="absolute top-3 right-3 bg-black/70 border border-white/10 py-1 px-2 rounded-lg text-[9px] uppercase tracking-wider text-gray-300 flex items-center gap-1 pointer-events-none">
+                {isVideoMuted && (
+                  <div className="absolute top-3 right-3 bg-black/75 border border-gold-500/10 py-1 px-2.5 rounded-full text-[9px] uppercase tracking-wider text-gold-300 flex items-center gap-1.5 pointer-events-none backdrop-blur-sm shadow-md">
                     <VolumeX size={10} />
-                    <span>Sem Áudio</span>
+                    <span>Vídeo sem som</span>
                   </div>
                 )}
 
@@ -877,13 +941,13 @@ export default function App() {
             </p>
           </div>
 
-          {/* GRID DE IMAGENS - Antes e Depois */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 md:gap-4 lg:gap-5">
+          {/* SLIDER DE IMAGENS - Antes e Depois (Deslizando Automático) */}
+          <AutoScrollContainer speed={0.25}>
             {GALLERY_BEFORE_AFTER.map((imgUrl, idx) => (
               <div 
                 key={idx}
                 onClick={() => setLightboxImage(imgUrl)}
-                className="group relative aspect-square rounded-xl overflow-hidden bg-[#0D0D0D] border border-white/10 hover:border-gold-500/40 cursor-pointer transition duration-300 overflow-hidden transform hover:-y-1"
+                className="group relative w-64 h-64 md:w-80 md:h-80 rounded-xl overflow-hidden bg-[#0D0D0D] border border-white/10 hover:border-gold-500/40 cursor-pointer transition duration-300 transform hover:scale-[1.02]"
                 title="Clique para ver imagem ampliada"
               >
                 <img 
@@ -906,7 +970,7 @@ export default function App() {
                 </div>
               </div>
             ))}
-          </div>
+          </AutoScrollContainer>
 
           {/* DISCRETE WARNING */}
           <div className="mt-8 text-center">
@@ -939,13 +1003,13 @@ export default function App() {
             </p>
           </div>
 
-          {/* GRID DE PROVAS DE CORAÇÃO */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 md:gap-4">
+          {/* SLIDER DE PROVAS DE CORAÇÃO (Deslizando Automático) */}
+          <AutoScrollContainer speed={0.3}>
             {GALLERY_LOVE_HARMONY.map((imgUrl, idx) => (
               <div 
                 key={idx}
                 onClick={() => setLightboxImage(imgUrl)}
-                className="group relative aspect-square rounded-xl overflow-hidden bg-[#0D0D0D] border border-white/10 hover:border-gold-500/30 cursor-pointer transition duration-300 transform hover:scale-[1.02]"
+                className="group relative w-48 h-48 md:w-60 md:h-60 rounded-xl overflow-hidden bg-[#0D0D0D] border border-white/10 hover:border-gold-500/30 cursor-pointer transition duration-300 transform hover:scale-[1.02]"
                 title="Clique para ver ampliado"
               >
                 <img 
@@ -963,7 +1027,7 @@ export default function App() {
                 </div>
               </div>
             ))}
-          </div>
+          </AutoScrollContainer>
 
           {/* (DEIXE A GALERIA PRONTA PARA EU ADICIONAR MAIS LINKS DEPOIS) */}
           {/* Note: Additional placeholder block showing readiness to insert more links directly in code */}
@@ -992,24 +1056,24 @@ export default function App() {
             </p>
           </div>
 
-          {/* Grid of review screenshots */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+          {/* Slider of review screenshots (Deslizando Automático) */}
+          <AutoScrollContainer speed={0.22}>
             {PATIENT_REVIEWS.map((imgUrl, idx) => (
               <div 
                 key={idx}
                 onClick={() => setLightboxImage(imgUrl)}
-                className="bg-[#0D0D0D]/30 border border-white/5 hover:border-gold-500/20 rounded-xl overflow-hidden p-2 transition duration-300 cursor-pointer hover:shadow-lg hover:shadow-black/20"
+                className="w-56 h-70 md:w-64 md:h-80 bg-black/40 border border-gold-500/10 hover:border-gold-500/30 rounded-xl overflow-hidden p-2.5 transition duration-300 cursor-pointer hover:shadow-xl hover:shadow-black/40"
                 title="Clique para ver feedback ampliado"
               >
-                <div className="aspect-[4/5] bg-slate-950 rounded-lg overflow-hidden relative group">
+                <div className="w-full h-full bg-black/80 rounded-lg overflow-hidden relative group flex items-center justify-center">
                   <img 
                     src={imgUrl} 
                     alt={`Feedback Paciente ${idx + 1}`} 
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.03]"
                     loading="lazy"
                     referrerPolicy="no-referrer"
                   />
-                  <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"></div>
+                  <div className="absolute inset-0 bg-black/5 group-hover:bg-transparent transition-colors pointer-events-none"></div>
                   
                   {/* Zoom hint overlay */}
                   <div className="absolute bottom-2 right-2 bg-black/85 border border-white/10 px-2 py-1 rounded text-[8px] uppercase tracking-wider text-gold-300">
@@ -1018,7 +1082,7 @@ export default function App() {
                 </div>
               </div>
             ))}
-          </div>
+          </AutoScrollContainer>
 
         </div>
       </section>
